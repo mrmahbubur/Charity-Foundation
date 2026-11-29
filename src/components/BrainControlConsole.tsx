@@ -5,6 +5,8 @@ import {
   BrainEngineConfig,
   KnowledgeBaseConfig,
   KnowledgeFaqItem,
+  getVaultStatus,
+  setupVault,
   loginVault,
   verifyVaultSession,
   clearVaultToken,
@@ -89,7 +91,9 @@ export const BrainControlConsole: React.FC<BrainControlConsoleProps> = ({ onExit
 
   const [authChecked, setAuthChecked] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [passphraseInput, setPassphraseInput] = useState('');
+  const [confirmPassphraseInput, setConfirmPassphraseInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
@@ -113,14 +117,15 @@ export const BrainControlConsole: React.FC<BrainControlConsoleProps> = ({ onExit
 
   // Custom Pulse form
   const [pulseLocation, setPulseLocation] = useState('Online Portal');
-  const [pulseAction, setPulseAction] = useState('completed a free sponsor visit for future program reserves');
+  const [pulseAction, setPulseAction] = useState('completed a free sponsor visit for Phase 1 Online Fund-Collection reserves');
   const [pulseImpact, setPulseImpact] = useState('+1 Free Support Click');
   const [pulseClicks, setPulseClicks] = useState(1);
 
   useEffect(() => {
     let mounted = true;
-    verifyVaultSession().then(async (valid) => {
+    Promise.all([verifyVaultSession(), getVaultStatus()]).then(async ([valid, status]) => {
       if (!mounted) return;
+      setNeedsSetup(status.needsSetup);
       setIsAuthenticated(valid);
       setAuthChecked(true);
       if (valid) {
@@ -142,6 +147,33 @@ export const BrainControlConsole: React.FC<BrainControlConsoleProps> = ({ onExit
     setAutoEnabled(content.automaticSystem.enabled);
     setUrgentDraft(content.urgentNotice);
   }, [content.version]);
+
+  const handleVaultSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isLoggingIn) return;
+    const trimmed = passphraseInput.trim();
+    if (trimmed.length < 8) {
+      setAuthError('Access key must be at least 8 characters.');
+      return;
+    }
+    if (trimmed !== confirmPassphraseInput.trim()) {
+      setAuthError('Access keys do not match.');
+      return;
+    }
+    setIsLoggingIn(true);
+    setAuthError(null);
+    const res = await setupVault(trimmed);
+    setIsLoggingIn(false);
+    if (res.success) {
+      setPassphraseInput('');
+      setConfirmPassphraseInput('');
+      setNeedsSetup(false);
+      setIsAuthenticated(true);
+      await refreshAdminSnapshot();
+    } else {
+      setAuthError(res.error || 'Could not save owner access key.');
+    }
+  };
 
   const handleVaultLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -319,27 +351,46 @@ export const BrainControlConsole: React.FC<BrainControlConsoleProps> = ({ onExit
 
           <div className="space-y-1">
             <h1 className="font-display font-extrabold text-xl text-white">
-              Restricted Access Verification
+              {needsSetup ? 'First-Run Owner Key Setup' : 'Restricted Access Verification'}
             </h1>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Enter your private owner access key to unlock foundation orchestration controls.
+              {needsSetup
+                ? 'No MRS_ADMIN_KEY environment secret is active yet. Create a strong owner access key (minimum 8 characters) to lock and protect foundation controls.'
+                : 'Enter your private owner access key to unlock foundation orchestration controls.'}
             </p>
           </div>
 
-          <form onSubmit={handleVaultLogin} className="space-y-4">
+          <form onSubmit={needsSetup ? handleVaultSetup : handleVaultLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Owner Access Key
+                {needsSetup ? 'Create Owner Access Key (min 8 chars)' : 'Owner Access Key'}
               </label>
               <input
                 type="password"
                 autoFocus
+                minLength={needsSetup ? 8 : 1}
                 value={passphraseInput}
                 onChange={(e) => setPassphraseInput(e.target.value)}
-                placeholder="Enter private key..."
+                placeholder={needsSetup ? 'Choose a strong private key...' : 'Enter private key...'}
                 className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
               />
             </div>
+
+            {needsSetup && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Confirm Owner Access Key
+                </label>
+                <input
+                  type="password"
+                  minLength={8}
+                  value={confirmPassphraseInput}
+                  onChange={(e) => setConfirmPassphraseInput(e.target.value)}
+                  placeholder="Re-enter private key..."
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
+                />
+              </div>
+            )}
 
             {authError && (
               <div className="bg-rose-950/70 border border-rose-500/40 text-rose-200 text-xs px-3 py-2 rounded-xl flex items-center gap-2">
@@ -354,7 +405,15 @@ export const BrainControlConsole: React.FC<BrainControlConsoleProps> = ({ onExit
               className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-extrabold py-3 rounded-xl text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg"
             >
               <KeyRound className="w-4 h-4" />
-              <span>{isLoggingIn ? 'Verifying...' : 'Unlock Controls'}</span>
+              <span>
+                {isLoggingIn
+                  ? needsSetup
+                    ? 'Saving Key...'
+                    : 'Verifying...'
+                  : needsSetup
+                    ? 'Save Owner Key & Unlock'
+                    : 'Unlock Controls'}
+              </span>
             </button>
           </form>
         </div>

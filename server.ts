@@ -1,39 +1,32 @@
 import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import rateLimit from 'express-rate-limit';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import crypto from 'crypto';
-import { fileURLToPath } from 'url';
+import { SERVER_CONFIG, isAllowedCorsOrigin } from './server/config.ts';
+import {
+  vaultAuthSchema,
+  vaultSetupSchema,
+  vaultRotateKeySchema,
+  clickEventSchema,
+  logoUploadSchema,
+  announcementsUpdateSchema,
+  urgentNoticeBodySchema,
+  autoToggleSchema,
+  brainUpdateSchema,
+  knowledgeUpdateSchema,
+  brainPulseSchema,
+  contentUpdateSchema,
+  formatZodError
+} from './server/validation.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-function resolvePort(): number {
-  const portArgIndex = process.argv.indexOf('--port');
-  if (portArgIndex !== -1 && process.argv[portArgIndex + 1]) {
-    const parsed = Number(process.argv[portArgIndex + 1]);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  const portEqArg = process.argv.find((arg) => arg.startsWith('--port='));
-  if (portEqArg) {
-    const parsed = Number(portEqArg.split('=')[1]);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  if (process.env.NODE_ENV !== 'production') {
-    const envPort = Number(process.env.PORT);
-    const nginxPort = Number(process.env.NGINX_PORT);
-    if (envPort && envPort !== nginxPort && envPort !== 8080) {
-      return envPort;
-    }
-    return Number(process.env.DEFAULT_APP_PORT) || 3000;
-  }
-  return Number(process.env.PORT) || 3000;
-}
-
-const PORT = resolvePort();
-const DATA_DIR = path.resolve(__dirname, 'server/data');
-const DATA_FILE = path.resolve(DATA_DIR, 'site-content.json');
-const VAULT_FILE = path.resolve(DATA_DIR, 'vault-auth.json');
+const PORT = SERVER_CONFIG.port;
+const DATA_DIR = SERVER_CONFIG.dataDir;
+const DATA_FILE = SERVER_CONFIG.dataFile;
+const VAULT_FILE = SERVER_CONFIG.vaultFile;
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -64,44 +57,71 @@ function safeEqualHex(aHex: string, bHex: string): boolean {
 }
 
 function loadOrInitVaultAuth(): VaultAuthRecord {
-  const envKey = process.env.MRS_ADMIN_KEY?.trim();
+  const envKey = SERVER_CONFIG.adminKey;
   try {
     if (fs.existsSync(VAULT_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(VAULT_FILE, 'utf-8')) as VaultAuthRecord;
-      if (parsed.salt && parsed.keyHash && parsed.tokenSecret) {
-        if (envKey && !safeEqualHex(parsed.keyHash, hashSecret(envKey, parsed.salt))) {
-          const salt = crypto.randomBytes(16).toString('hex');
-          const updated: VaultAuthRecord = {
-            salt,
-            keyHash: hashSecret(envKey, salt),
-            tokenSecret: parsed.tokenSecret,
-            updatedAt: new Date().toISOString()
-          };
-          fs.writeFileSync(VAULT_FILE, JSON.stringify(updated, null, 2), 'utf-8');
-          return updated;
+      if (parsed.tokenSecret) {
+        if (envKey) {
+          const matchesEnv =
+            Boolean(parsed.salt) &&
+            Boolean(parsed.keyHash) &&
+            safeEqualHex(parsed.keyHash, hashSecret(envKey, parsed.salt));
+          if (!matchesEnv) {
+            const salt = crypto.randomBytes(16).toString('hex');
+            const updated: VaultAuthRecord = {
+              salt,
+              keyHash: hashSecret(envKey, salt),
+              tokenSecret: parsed.tokenSecret,
+              updatedAt: new Date().toISOString()
+            };
+            fs.writeFileSync(VAULT_FILE, JSON.stringify(updated, null, 2), 'utf-8');
+            return updated;
+          }
         }
-        return parsed;
+        return {
+          salt: parsed.salt || '',
+          keyHash: parsed.keyHash || '',
+          tokenSecret: parsed.tokenSecret,
+          updatedAt: parsed.updatedAt || new Date().toISOString()
+        };
       }
     }
   } catch {
     // re-initialize if corrupt
   }
 
-  const initialKey = envKey || 'MRS-Vault-2026!';
-  const salt = crypto.randomBytes(16).toString('hex');
-  const record: VaultAuthRecord = {
-    salt,
-    keyHash: hashSecret(initialKey, salt),
-    tokenSecret: crypto.randomBytes(32).toString('hex'),
+  const tokenSecret = crypto.randomBytes(32).toString('hex');
+  if (envKey) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const record: VaultAuthRecord = {
+      salt,
+      keyHash: hashSecret(envKey, salt),
+      tokenSecret,
+      updatedAt: new Date().toISOString()
+    };
+    fs.writeFileSync(VAULT_FILE, JSON.stringify(record, null, 2), 'utf-8');
+    return record;
+  }
+
+  // Unclaimed initial state: owner claims first passphrase via /api/vault/setup or MRS_ADMIN_KEY
+  const unclaimed: VaultAuthRecord = {
+    salt: '',
+    keyHash: '',
+    tokenSecret,
     updatedAt: new Date().toISOString()
   };
-  fs.writeFileSync(VAULT_FILE, JSON.stringify(record, null, 2), 'utf-8');
-  return record;
+  fs.writeFileSync(VAULT_FILE, JSON.stringify(unclaimed, null, 2), 'utf-8');
+  return unclaimed;
 }
 
 let vaultAuth = loadOrInitVaultAuth();
 
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+function isVaultSetupRequired(): boolean {
+  return !SERVER_CONFIG.adminKey && !vaultAuth.keyHash;
+}
+
+const TOKEN_TTL_MS = SERVER_CONFIG.tokenTtlMs;
 
 function signSessionToken(): string {
   const payload = Buffer.from(
@@ -157,12 +177,8 @@ function getClientIp(req: express.Request): string {
 
 // Brute-force lockout tracker for vault login
 const authAttempts = new Map<string, { fails: number; lockUntil: number; firstFailAt: number }>();
-const MAX_AUTH_FAILS = 5;
-const LOCK_DURATION_MS = 15 * 60 * 1000;
-
-// Rate limiter for public click endpoint
-const clickRateTracker = new Map<string, { count: number; resetAt: number }>();
-const MAX_CLICKS_PER_MIN = 45;
+const MAX_AUTH_FAILS = SERVER_CONFIG.maxAuthFails;
+const LOCK_DURATION_MS = SERVER_CONFIG.authLockMs;
 
 function requireAdminAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
   const authHeader = req.headers.authorization;
@@ -553,17 +569,63 @@ setInterval(() => {
 async function startServer() {
   const app = express();
 
-  // Disable framework fingerprint headers
+  // Disable framework fingerprint headers & trust Render proxy
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  // Global security headers (iframe-safe for preview, hardens MIME/permissions/robots)
+  // Force HTTPS in production behind Render TLS termination proxy
+  if (SERVER_CONFIG.isProduction) {
+    app.use((req, res, next) => {
+      const proto = req.headers['x-forwarded-proto'];
+      if (proto === 'http' && req.path !== '/api/health') {
+        const configuredHost = SERVER_CONFIG.appOrigin ? new URL(SERVER_CONFIG.appOrigin).host : '';
+        const headerHost =
+          typeof req.headers.host === 'string' && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(req.headers.host)
+            ? req.headers.host
+            : '';
+        const safeHost = configuredHost || headerHost;
+        if (safeHost) {
+          return res.redirect(301, `https://${safeHost}${req.originalUrl}`);
+        }
+      }
+      next();
+    });
+  }
+
+  // Helmet security headers + strict CSP
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: SERVER_CONFIG.isProduction
+            ? ["'self'", "'unsafe-inline'"]
+            : ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:', 'https:'],
+          connectSrc: SERVER_CONFIG.isProduction
+            ? ["'self'", 'https:']
+            : ["'self'", 'https:', 'ws:', 'wss:'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'", 'mailto:'],
+          frameAncestors: SERVER_CONFIG.isProduction
+            ? ["'none'"]
+            : ["'self'", 'https://aistudio.google.com', 'https://*.google.com', 'https://*.run.app']
+        }
+      },
+      crossOriginEmbedderPolicy: false,
+      hsts: SERVER_CONFIG.isProduction
+        ? { maxAge: 31536000, includeSubDomains: true }
+        : false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
+    })
+  );
+
+  // Additional hardening headers & API cache/indexing isolation
   app.use((req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
-    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
-    res.setHeader('X-DNS-Prefetch-Control', 'off');
     if (req.path.startsWith('/api/')) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
@@ -571,26 +633,77 @@ async function startServer() {
     next();
   });
 
-  // Block automated vulnerability scanners, internal paths, and common exploit probes
-  const BLOCKED_PROBE_REGEX = /^\/(\.env|\.git|\.github|\.gitignore|\.aistudio|\.node-version|render\.yaml|server\.ts|server\/|public\/|package\.json|package-lock\.json|bun\.lock|tsconfig\.json|vite\.config\.ts|metadata\.json|README\.md|wp-admin|wp-login|wp-content|phpinfo|phpmyadmin|server-status|config\.json|administrator|admin\.php|xmlrpc\.php)(\/|$)/i;
+  // Strict origin-checked CORS for API routes (never wildcard *)
+  app.use('/api', (req, res, next) => {
+    const requestHost = typeof req.headers.host === 'string' ? req.headers.host : undefined;
+    cors({
+      origin: (origin, callback) => {
+        if (isAllowedCorsOrigin(origin, requestHost)) {
+          callback(null, true);
+        } else {
+          callback(new Error('Origin not allowed by CORS'));
+        }
+      },
+      methods: ['GET', 'POST', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+      credentials: false
+    })(req, res, (err) => {
+      if (err) {
+        return res.status(403).json({ success: false, error: 'Cross-origin request denied' });
+      }
+      next();
+    });
+  });
+
+  // Block automated vulnerability scanners, internal config paths, and exploit probes
+  const BLOCKED_PROBE_REGEX = /^\/(\.env|\.git|\.github|\.gitignore|\.npmrc|\.aistudio|\.node-version|render\.yaml|server\.ts|server\/|public\/|package\.json|package-lock\.json|bun\.lock|tsconfig\.json|vite\.config\.ts|metadata\.json|README\.md|wp-admin|wp-login|wp-content|phpinfo|phpmyadmin|server-status|config\.json|administrator|admin\.php|xmlrpc\.php)(\/|$)/i;
   app.use((req, res, next) => {
-    if (BLOCKED_PROBE_REGEX.test(req.path) || (process.env.NODE_ENV === 'production' && req.path.endsWith('.map'))) {
+    if (BLOCKED_PROBE_REGEX.test(req.path) || (SERVER_CONFIG.isProduction && req.path.endsWith('.map'))) {
       return res.status(404).end();
     }
     next();
   });
 
   app.get('/robots.txt', (_req, res) => {
-    res.type('text/plain').send('User-agent: *\nDisallow: /api/\nDisallow: /mrs-vault\n');
+    res.type('text/plain').send('User-agent: *\nDisallow: /api/\n');
   });
 
-  app.use(express.json({ limit: '15mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+  app.use(express.json({ limit: '5mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
-  const publicDir = path.resolve(__dirname, 'public');
+  const apiGeneralLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 180,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many requests. Please try again shortly.' }
+  });
+
+  const vaultAuthLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many authentication attempts. Please try again later.' }
+  });
+
+  const clickRateLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: SERVER_CONFIG.maxClicksPerMin,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Rate limit exceeded' }
+  });
+
+  app.use('/api', apiGeneralLimiter);
+
+  const publicDir = SERVER_CONFIG.publicDir;
 
   app.get(['/logo.png', '/logo.jpg'], (_req, res) => {
     const filePath = path.resolve(publicDir, 'logo.png');
+    if (!filePath.startsWith(publicDir + path.sep)) {
+      return res.status(404).end();
+    }
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
@@ -601,7 +714,55 @@ async function startServer() {
 
   // --- VAULT AUTHENTICATION ROUTES ---
 
-  app.post('/api/vault/auth', (req, res) => {
+  app.get('/api/vault/status', (_req, res) => {
+    res.json({
+      success: true,
+      needsSetup: isVaultSetupRequired(),
+      envManaged: Boolean(SERVER_CONFIG.adminKey)
+    });
+  });
+
+  app.post('/api/vault/setup', vaultAuthLimiter, (req, res) => {
+    if (!isVaultSetupRequired()) {
+      return res.status(409).json({
+        success: false,
+        error: 'Vault access key is already configured.'
+      });
+    }
+
+    const parsed = vaultSetupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    vaultAuth = {
+      salt,
+      keyHash: hashSecret(parsed.data.passphrase, salt),
+      tokenSecret: vaultAuth.tokenSecret || crypto.randomBytes(32).toString('hex'),
+      updatedAt: new Date().toISOString()
+    };
+    fs.writeFileSync(VAULT_FILE, JSON.stringify(vaultAuth, null, 2), 'utf-8');
+
+    const token = signSessionToken();
+    recordLog('VAULT_SETUP', 'Owner claimed initial vault access key', 'auth');
+    saveSiteContent(currentContent);
+
+    return res.json({
+      success: true,
+      token,
+      expiresInSec: Math.floor(TOKEN_TTL_MS / 1000)
+    });
+  });
+
+  app.post('/api/vault/auth', vaultAuthLimiter, (req, res) => {
+    if (isVaultSetupRequired()) {
+      return res.status(409).json({
+        success: false,
+        error: 'Initial vault access key setup is required before signing in.'
+      });
+    }
+
     const ip = getClientIp(req);
     const now = Date.now();
     const record = authAttempts.get(ip);
@@ -614,10 +775,11 @@ async function startServer() {
       });
     }
 
-    const passphrase = typeof req.body?.passphrase === 'string' ? req.body.passphrase : '';
-    const candidateHash = hashSecret(passphrase, vaultAuth.salt);
+    const parsed = vaultAuthSchema.safeParse(req.body);
+    const passphrase = parsed.success ? parsed.data.passphrase : '';
+    const candidateHash = passphrase ? hashSecret(passphrase, vaultAuth.salt) : '';
 
-    if (!passphrase || !safeEqualHex(candidateHash, vaultAuth.keyHash)) {
+    if (!passphrase || !vaultAuth.keyHash || !safeEqualHex(candidateHash, vaultAuth.keyHash)) {
       const prevFails = record && now - record.firstFailAt < LOCK_DURATION_MS ? record.fails : 0;
       const nextFails = prevFails + 1;
       authAttempts.set(ip, {
@@ -625,6 +787,8 @@ async function startServer() {
         firstFailAt: prevFails === 0 ? now : (record?.firstFailAt || now),
         lockUntil: nextFails >= MAX_AUTH_FAILS ? now + LOCK_DURATION_MS : 0
       });
+      recordLog('VAULT_AUTH_FAIL', 'Failed owner login attempt', 'auth');
+      saveSiteContent(currentContent);
       return res.status(401).json({ success: false, error: 'Invalid access key' });
     }
 
@@ -653,12 +817,12 @@ async function startServer() {
   });
 
   app.post('/api/vault/rotate-key', requireAdminAuth, (req, res) => {
-    const currentKey = typeof req.body?.currentKey === 'string' ? req.body.currentKey : '';
-    const newKey = typeof req.body?.newKey === 'string' ? req.body.newKey.trim() : '';
-
-    if (newKey.length < 8) {
-      return res.status(400).json({ success: false, error: 'New access key must be at least 8 characters' });
+    const parsed = vaultRotateKeySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
     }
+
+    const { currentKey, newKey } = parsed.data;
     if (!safeEqualHex(hashSecret(currentKey, vaultAuth.salt), vaultAuth.keyHash)) {
       return res.status(401).json({ success: false, error: 'Current access key is incorrect' });
     }
@@ -717,24 +881,16 @@ async function startServer() {
     });
   });
 
-  // Rate-limited public click reporting endpoint
-  app.post('/api/brain/click', (req, res) => {
-    const ip = getClientIp(req);
-    const now = Date.now();
-    const rate = clickRateTracker.get(ip);
-    if (rate && rate.resetAt > now) {
-      if (rate.count >= MAX_CLICKS_PER_MIN) {
-        return res.status(429).json({ success: false, error: 'Rate limit exceeded' });
-      }
-      rate.count += 1;
-    } else {
-      clickRateTracker.set(ip, { count: 1, resetAt: now + 60000 });
+  // Rate-limited & Zod-validated public click reporting endpoint
+  app.post('/api/brain/click', clickRateLimiter, (req, res) => {
+    const parsed = clickEventSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
     }
 
-    const rawSource = (req.body?.source && typeof req.body.source === 'string') ? req.body.source : 'site-cta';
+    const rawSource = parsed.data.source || 'site-cta';
     const source = rawSource.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'site-cta';
-    const rawNum = Number(req.body?.linkNumber);
-    const linkNumber = Number.isFinite(rawNum) ? Math.max(1, Math.min(100, Math.floor(rawNum))) : 1;
+    const linkNumber = parsed.data.linkNumber ?? 1;
 
     currentContent.donationStats.totalSupporters += 1;
     currentContent.donationStats.lastSupporterName = 'Verified Online Supporter';
@@ -792,10 +948,11 @@ async function startServer() {
   // --- PROTECTED ADMIN & CONTROL ROUTES (REQUIRE VAULT TOKEN) ---
 
   app.post('/api/content', requireAdminAuth, (req, res) => {
-    const updates = req.body;
-    if (!updates || typeof updates !== 'object') {
-      return res.status(400).json({ success: false, error: 'Invalid update body' });
+    const parsed = contentUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
     }
+    const updates = parsed.data;
 
     if (updates.foundationInfo) {
       currentContent.foundationInfo = { ...currentContent.foundationInfo, ...updates.foundationInfo };
@@ -803,27 +960,16 @@ async function startServer() {
     if (updates.urgentNotice) {
       currentContent.urgentNotice = { ...currentContent.urgentNotice, ...updates.urgentNotice };
     }
-    if (updates.announcements && Array.isArray(updates.announcements)) {
+    if (updates.announcements) {
       currentContent.announcements = updates.announcements;
     }
-    if (updates.impactMetrics && Array.isArray(updates.impactMetrics)) {
+    if (updates.impactMetrics) {
       currentContent.impactMetrics = updates.impactMetrics;
     }
     if (updates.donationStats) {
       currentContent.donationStats = {
         ...currentContent.donationStats,
-        ...(typeof updates.donationStats.totalSupporters === 'number'
-          ? { totalSupporters: updates.donationStats.totalSupporters }
-          : {}),
-        ...(typeof updates.donationStats.totalRaisedBDT === 'number'
-          ? { totalRaisedBDT: updates.donationStats.totalRaisedBDT }
-          : {}),
-        ...(typeof updates.donationStats.lastSupporterName === 'string'
-          ? { lastSupporterName: updates.donationStats.lastSupporterName }
-          : {}),
-        ...(typeof updates.donationStats.lastDonationTime === 'string'
-          ? { lastDonationTime: updates.donationStats.lastDonationTime }
-          : {})
+        ...updates.donationStats
       };
     }
     if (updates.futureProject) {
@@ -850,21 +996,29 @@ async function startServer() {
   });
 
   app.post('/api/logo', requireAdminAuth, (req, res) => {
-    const { logoDataUrl } = req.body;
-    if (!logoDataUrl || typeof logoDataUrl !== 'string') {
-      return res.status(400).json({ success: false, error: 'logoDataUrl is required' });
+    const parsed = logoUploadSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
     }
+    const { logoDataUrl } = parsed.data;
 
     try {
       if (logoDataUrl.startsWith('data:image/')) {
-        const matches = logoDataUrl.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
-        if (matches && matches[2]) {
-          const buffer = Buffer.from(matches[2], 'base64');
-          fs.writeFileSync(path.resolve(publicDir, 'logo.png'), buffer);
+        const matches = logoDataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i);
+        if (!matches || !matches[2]) {
+          return res.status(400).json({ success: false, error: 'Invalid base64 image payload' });
         }
+        const buffer = Buffer.from(matches[2], 'base64');
+        const safeLogoPath = path.resolve(publicDir, 'logo.png');
+        if (!safeLogoPath.startsWith(publicDir + path.sep)) {
+          return res.status(400).json({ success: false, error: 'Invalid target path' });
+        }
+        fs.writeFileSync(safeLogoPath, buffer);
       }
 
-      const versionedLogo = `./logo.png?v=${Date.now()}`;
+      const versionedLogo = logoDataUrl.startsWith('data:image/')
+        ? `./logo.png?v=${Date.now()}`
+        : logoDataUrl;
       currentContent.foundationInfo.logo = versionedLogo;
       currentContent.version += 1;
       currentContent.lastUpdated = new Date().toISOString();
@@ -875,16 +1029,18 @@ async function startServer() {
       broadcastUpdate('LOGO_UPDATE', { logo: versionedLogo, foundationInfo: currentContent.foundationInfo });
 
       res.json({ success: true, logo: versionedLogo, version: currentContent.version });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Failed to save logo' });
+    } catch (err) {
+      console.error('Failed to save logo:', err);
+      res.status(500).json({ success: false, error: 'Failed to save logo' });
     }
   });
 
   app.post('/api/announcements', requireAdminAuth, (req, res) => {
-    const { announcements } = req.body;
-    if (!Array.isArray(announcements)) {
-      return res.status(400).json({ success: false, error: 'announcements must be an array' });
+    const parsed = announcementsUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
     }
+    const { announcements } = parsed.data;
 
     currentContent.announcements = announcements;
     currentContent.version += 1;
@@ -899,10 +1055,11 @@ async function startServer() {
   });
 
   app.post('/api/urgent-notice', requireAdminAuth, (req, res) => {
-    const { urgentNotice } = req.body;
-    if (!urgentNotice || typeof urgentNotice !== 'object') {
-      return res.status(400).json({ success: false, error: 'urgentNotice must be an object' });
+    const parsed = urgentNoticeBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
     }
+    const { urgentNotice } = parsed.data;
 
     currentContent.urgentNotice = { ...currentContent.urgentNotice, ...urgentNotice };
     currentContent.version += 1;
@@ -917,14 +1074,19 @@ async function startServer() {
   });
 
   app.post('/api/auto-system/toggle', requireAdminAuth, (req, res) => {
-    const { enabled, autoSupporterIncrement, intervalSec } = req.body;
+    const parsed = autoToggleSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
+    }
+    const { enabled, autoSupporterIncrement, intervalSec } = parsed.data;
+
     if (typeof enabled === 'boolean') {
       currentContent.automaticSystem.enabled = enabled;
     }
     if (typeof autoSupporterIncrement === 'boolean') {
       currentContent.automaticSystem.autoSupporterIncrement = autoSupporterIncrement;
     }
-    if (typeof intervalSec === 'number' && intervalSec >= 2 && intervalSec <= 60) {
+    if (typeof intervalSec === 'number') {
       currentContent.automaticSystem.supporterIncrementIntervalSec = intervalSec;
     }
 
@@ -984,24 +1146,20 @@ async function startServer() {
   });
 
   app.post('/api/brain/update', requireAdminAuth, (req, res) => {
-    const updates = req.body;
-    if (!updates || typeof updates !== 'object') {
-      return res.status(400).json({ success: false, error: 'Invalid brain update body' });
+    const parsed = brainUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
     }
+    const updates = parsed.data;
 
     currentContent.brainEngine = {
       ...currentContent.brainEngine,
       ...updates,
       floatingNudge: updates.floatingNudge
         ? { ...currentContent.brainEngine.floatingNudge, ...updates.floatingNudge }
-        : currentContent.brainEngine.floatingNudge
+        : currentContent.brainEngine.floatingNudge,
+      sponsorLinks: updates.sponsorLinks || currentContent.brainEngine.sponsorLinks
     };
-
-    if (Array.isArray(updates.sponsorLinks) && updates.sponsorLinks.length > 0) {
-      currentContent.brainEngine.sponsorLinks = updates.sponsorLinks.filter(
-        (u: any) => typeof u === 'string' && /^https?:\/\//i.test(u.trim())
-      );
-    }
 
     currentContent.version += 1;
     currentContent.lastUpdated = new Date().toISOString();
@@ -1021,10 +1179,11 @@ async function startServer() {
   });
 
   app.post('/api/brain/knowledge', requireAdminAuth, (req, res) => {
-    const updates = req.body;
-    if (!updates || typeof updates !== 'object') {
-      return res.status(400).json({ success: false, error: 'Invalid knowledge update body' });
+    const parsed = knowledgeUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
     }
+    const updates = parsed.data;
 
     currentContent.knowledgeBase = {
       ...currentContent.knowledgeBase,
@@ -1049,8 +1208,12 @@ async function startServer() {
   });
 
   app.post('/api/brain/pulse', requireAdminAuth, (req, res) => {
-    const { location, actionText, impactText, bumpClicks } = req.body || {};
-    const addClicks = typeof bumpClicks === 'number' ? Math.max(0, Math.min(25, bumpClicks)) : 1;
+    const parsed = brainPulseSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: formatZodError(parsed.error) });
+    }
+    const { location, actionText, impactText, bumpClicks } = parsed.data;
+    const addClicks = typeof bumpClicks === 'number' ? bumpClicks : 1;
 
     currentContent.donationStats.totalSupporters += addClicks;
     currentContent.brainEngine.todayClicks = (currentContent.brainEngine.todayClicks || 0) + addClicks;
@@ -1060,12 +1223,10 @@ async function startServer() {
 
     const newActivity = {
       id: `pulse-${Date.now()}`,
-      location: (typeof location === 'string' && location.trim()) ? location.trim() : 'Online Portal',
+      location: location || 'Online Portal',
       actionText:
-        (typeof actionText === 'string' && actionText.trim())
-          ? actionText.trim()
-          : 'completed a free sponsor visit for Phase 1 Online Fund-Collection reserves',
-      impactText: (typeof impactText === 'string' && impactText.trim()) ? impactText.trim() : `+${addClicks} Free Support`,
+        actionText || 'completed a free sponsor visit for Phase 1 Online Fund-Collection reserves',
+      impactText: impactText || `+${addClicks} Free Support`,
       timestamp: new Date().toISOString()
     };
 
@@ -1107,9 +1268,18 @@ async function startServer() {
     res.json({ success: true, message: 'Content reset to defaults', data: currentContent });
   });
 
+  // Generic API error handler so stack traces stay strictly in server logs
+  app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (req.path.startsWith('/api/')) {
+      console.error('API error:', err);
+      return res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+    next(err);
+  });
+
   const httpServer = http.createServer(app);
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!SERVER_CONFIG.isProduction) {
     let viteMiddlewares: express.RequestHandler | null = null;
     app.use((req, res, next) => {
       if (viteMiddlewares) {
@@ -1138,8 +1308,10 @@ async function startServer() {
         process.exit(1);
       });
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    const staticProdDir = fs.existsSync(path.join(distPath, 'index.html')) ? distPath : __dirname;
+    const distPath = SERVER_CONFIG.distDir;
+    const staticProdDir = fs.existsSync(path.join(distPath, 'index.html'))
+      ? distPath
+      : SERVER_CONFIG.rootDir;
 
     // Normalize trailing slash on page routes (e.g. /transparency/ -> /transparency)
     // so relative ./assets/ and ./images/ paths resolve cleanly on Render.
@@ -1158,12 +1330,12 @@ async function startServer() {
 
     app.use(express.static(staticProdDir));
 
-    // Never serve index.html for missing static asset files
-    app.get('/assets/*', (_req, res) => {
+    // Never serve index.html for missing static asset files (Express 5 compatible)
+    app.use('/assets', (_req, res) => {
       res.status(404).end();
     });
 
-    app.get('*', (_req, res) => {
+    app.use((_req, res) => {
       res.sendFile(path.resolve(staticProdDir, 'index.html'));
     });
 

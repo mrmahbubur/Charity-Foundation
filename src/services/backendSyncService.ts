@@ -287,27 +287,28 @@ export const INITIAL_SITE_STATE: SiteContentState = {
   }
 };
 
-const VAULT_TOKEN_KEY = 'mrs_vault_token';
+const LEGACY_VAULT_TOKEN_KEY = 'mrs_vault_token';
+let inMemoryVaultToken: string | null = null;
+
+try {
+  sessionStorage.removeItem(LEGACY_VAULT_TOKEN_KEY);
+  localStorage.removeItem(LEGACY_VAULT_TOKEN_KEY);
+} catch {
+  // ignore storage cleanup errors
+}
 
 export function getVaultToken(): string | null {
-  try {
-    return sessionStorage.getItem(VAULT_TOKEN_KEY);
-  } catch {
-    return null;
-  }
+  return inMemoryVaultToken;
 }
 
 export function setVaultToken(token: string): void {
-  try {
-    sessionStorage.setItem(VAULT_TOKEN_KEY, token);
-  } catch {
-    // ignore storage errors
-  }
+  inMemoryVaultToken = token;
 }
 
 export function clearVaultToken(): void {
+  inMemoryVaultToken = null;
   try {
-    sessionStorage.removeItem(VAULT_TOKEN_KEY);
+    sessionStorage.removeItem(LEGACY_VAULT_TOKEN_KEY);
   } catch {
     // ignore storage errors
   }
@@ -325,6 +326,38 @@ function getAuthHeaders(extra: Record<string, string> = {}): Record<string, stri
 function handleUnauthorized(res: Response): void {
   if (res.status === 401) {
     clearVaultToken();
+  }
+}
+
+export async function getVaultStatus(): Promise<{ needsSetup: boolean; envManaged: boolean }> {
+  try {
+    const res = await fetch('/api/vault/status');
+    if (!res.ok) return { needsSetup: false, envManaged: false };
+    const json = await res.json();
+    return {
+      needsSetup: Boolean(json?.needsSetup),
+      envManaged: Boolean(json?.envManaged)
+    };
+  } catch {
+    return { needsSetup: false, envManaged: false };
+  }
+}
+
+export async function setupVault(passphrase: string): Promise<{ success: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/vault/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passphrase })
+    });
+    const json = await res.json();
+    if (res.ok && json.success && json.token) {
+      setVaultToken(json.token);
+      return { success: true };
+    }
+    return { success: false, error: json.error || 'Setup failed' };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Setup failed' };
   }
 }
 
