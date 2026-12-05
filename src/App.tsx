@@ -20,6 +20,14 @@ import { DonatePage } from './pages/DonatePage';
 import { LegalPage } from './pages/LegalPages';
 import { NotFoundPage } from './pages/NotFoundPage';
 
+declare global {
+  interface Window {
+    gtag?: (...args: unknown[]) => void;
+  }
+}
+
+const GA_MEASUREMENT_ID = 'G-MHD3ZBFGMP';
+
 // Code-split private owner console so public visitors never download its bundle
 const LazyVaultConsole = React.lazy(() =>
   import('./components/BrainControlConsole').then((m) => ({ default: m.BrainControlConsole }))
@@ -218,6 +226,7 @@ function MainApp() {
   const { content } = useBackendSync();
   const initialLocation = useRef<ResolvedLocation>(resolveRouteFromLocation());
   const pendingSectionRef = useRef<string | null>(initialLocation.current.sectionId);
+  const hasTrackedInitialPageViewRef = useRef(false);
 
   const [isVaultRoute, setIsVaultRoute] = useState<boolean>(isPrivateVaultRoute);
   const [currentPage, setCurrentPage] = useState<AppPageRoute>(initialLocation.current.page);
@@ -333,6 +342,20 @@ function MainApp() {
     content.foundationInfo?.logo,
     content.foundationInfo?.mission
   ]);
+
+  useEffect(() => {
+    if (!hasTrackedInitialPageViewRef.current) {
+      hasTrackedInitialPageViewRef.current = true;
+      return;
+    }
+    if (isVaultRoute || typeof window.gtag !== 'function') return;
+    window.gtag('event', 'page_view', {
+      send_to: GA_MEASUREMENT_ID,
+      page_title: document.title,
+      page_location: window.location.href,
+      page_path: window.location.pathname + window.location.search
+    });
+  }, [currentPage, isVaultRoute]);
 
   useEffect(() => {
     if (isVaultRoute || !pendingSectionRef.current) return;

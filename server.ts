@@ -599,14 +599,26 @@ async function startServer() {
         directives: {
           defaultSrc: ["'self'"],
           scriptSrc: SERVER_CONFIG.isProduction
-            ? ["'self'", "'unsafe-inline'"]
-            : ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+            ? [
+                "'self'",
+                "'unsafe-inline'",
+                'https://www.googletagmanager.com',
+                'https://www.google-analytics.com'
+              ]
+            : [
+                "'self'",
+                "'unsafe-inline'",
+                "'unsafe-eval'",
+                'https://www.googletagmanager.com',
+                'https://www.google-analytics.com'
+              ],
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'https:'],
           connectSrc: SERVER_CONFIG.isProduction
             ? ["'self'", 'https:']
             : ["'self'", 'https:', 'ws:', 'wss:'],
+          frameSrc: ["'self'", 'https://www.googletagmanager.com'],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
           formAction: ["'self'", 'mailto:'],
