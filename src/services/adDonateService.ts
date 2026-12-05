@@ -118,6 +118,20 @@ export function openNextSponsorLink(source = 'site-cta'): { url: string; linkNum
   anchor.click();
   document.body.removeChild(anchor);
 
+  // Track free sponsor support engagement in Google Analytics / GTM
+  try {
+    const gtagFn = (window as Window & { gtag?: (...args: unknown[]) => void }).gtag;
+    if (typeof gtagFn === 'function') {
+      gtagFn('event', 'sponsor_support_click', {
+        event_category: 'engagement',
+        event_label: source,
+        partner_number: index + 1
+      });
+    }
+  } catch {
+    // non-blocking analytics fallback
+  }
+
   // Notify local UI state immediately (ensures seamless live feedback on static hosts too)
   try {
     window.dispatchEvent(new CustomEvent('mrs_free_click', { detail: { source, linkNumber: index + 1 } }));

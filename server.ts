@@ -603,22 +603,36 @@ async function startServer() {
                 "'self'",
                 "'unsafe-inline'",
                 'https://www.googletagmanager.com',
-                'https://www.google-analytics.com'
+                'https://*.googletagmanager.com',
+                'https://www.google-analytics.com',
+                'https://tagmanager.google.com'
               ]
             : [
                 "'self'",
                 "'unsafe-inline'",
                 "'unsafe-eval'",
                 'https://www.googletagmanager.com',
-                'https://www.google-analytics.com'
+                'https://*.googletagmanager.com',
+                'https://www.google-analytics.com',
+                'https://tagmanager.google.com'
               ],
-          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          styleSrc: [
+            "'self'",
+            "'unsafe-inline'",
+            'https://fonts.googleapis.com',
+            'https://tagmanager.google.com'
+          ],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'https:'],
           connectSrc: SERVER_CONFIG.isProduction
             ? ["'self'", 'https:']
             : ["'self'", 'https:', 'ws:', 'wss:'],
-          frameSrc: ["'self'", 'https://www.googletagmanager.com'],
+          frameSrc: [
+            "'self'",
+            'https://www.googletagmanager.com',
+            'https://*.googletagmanager.com',
+            'https://tagmanager.google.com'
+          ],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
           formAction: ["'self'", 'mailto:'],
