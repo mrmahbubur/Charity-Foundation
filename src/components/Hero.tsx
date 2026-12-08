@@ -23,7 +23,7 @@ export const Hero: React.FC<HeroProps> = ({ onSupportNow, onLearnMore }) => {
     >
       <img
         src={resolveAssetUrl(SITE_CONFIG.images.hero)}
-        alt="Students reading storybooks together in a rural community learning room"
+        alt="Smiling students reading illustrated storybooks together around a wooden table in a sunlit rural learning room"
         width={1376}
         height={768}
         className="absolute inset-0 w-full h-full object-cover object-center"

@@ -433,7 +433,7 @@ export const SITE_CONFIG = {
       image: './images/hero-education.jpg',
       width: 1376,
       height: 768,
-      alt: 'Children reading storybooks together at a rural wooden classroom table',
+      alt: 'Children smiling as they share illustrated storybooks around a wooden desk in a sunlit community learning room',
       summary:
         'Preparing community classroom supplies including exercise notebooks, readers, stationery, and tuition support for young learners.',
       scopeNote: 'Planned Focus: Primary Literacy',
@@ -445,7 +445,7 @@ export const SITE_CONFIG = {
       image: './images/community-healthcare.jpg',
       width: 1000,
       height: 747,
-      alt: 'Healthcare workers conducting a daytime pediatric health checkup outdoors under a canopy',
+      alt: 'Community physician using a stethoscope to examine a smiling child seated with her mother under an open-air village outreach canopy',
       summary:
         'Mobilizing funds toward future preventive pediatric checkups, basic essential medicines, maternal nutrition guidance, and referral access.',
       scopeNote: 'Planned Focus: Preventive Care',
@@ -457,7 +457,7 @@ export const SITE_CONFIG = {
       image: './images/essential-relief.jpg',
       width: 1000,
       height: 747,
-      alt: 'Humanitarian relief volunteers distributing bags of grain, rice flour, and vegetables to community families',
+      alt: 'Volunteers in plain forest-green vests distributing burlap grain sacks, rice packs, lentils, and fresh vegetables to village families',
       summary:
         'Assembling planned staple packs including grain, rice flour, legumes, and household hygiene essentials for families facing hardship.',
       scopeNote: 'Planned Focus: Food Security',
@@ -469,7 +469,7 @@ export const SITE_CONFIG = {
       image: './images/clean-water.jpg',
       width: 1000,
       height: 747,
-      alt: 'Children collecting clean water from a community village hand pump',
+      alt: 'Joyful village children collecting fresh drinking water in a steel pitcher from a stainless-steel community hand pump',
       summary:
         'Reserving sponsor proceeds for community deep-aquifer hand pumps and water filtration setups to protect daily community health.',
       scopeNote: 'Planned Focus: Safe Water',
@@ -481,7 +481,7 @@ export const SITE_CONFIG = {
       image: './images/vocational-livelihood.jpg',
       width: 1000,
       height: 747,
-      alt: 'Women learning garment tailoring on sewing machines in a bright community workshop',
+      alt: 'Rural women smiling while sewing colorful patterned cotton garments on manual sewing machines in a bright brick workshop',
       summary:
         'Planning practical garment-making workshops and starter toolkits so household caregivers can earn steady, independent income.',
       scopeNote: 'Planned Focus: Self-Reliance',
@@ -493,7 +493,7 @@ export const SITE_CONFIG = {
       image: './images/community-volunteers.jpg',
       width: 1000,
       height: 747,
-      alt: 'Community volunteers in vests handing an emergency clean water relief box to a local resident',
+      alt: 'Community volunteers in green and amber vests handing sealed relief boxes and water jerrycans to village elders along a rural lane',
       summary:
         'Building a volunteer network prepared to deliver rapid clean water kits and essential nutrition rations when seasonal floods occur.',
       scopeNote: 'Planned Focus: Rapid Response',
