@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, Heart } from 'lucide-react';
 import { SITE_CONFIG } from '../../site.config';
 import { useBackendSync } from '../context/BackendSyncContext';
+import { resolveAssetUrl } from '../utils/navigation';
 import { EditorialContainer } from './EditorialContainer';
 
 interface HeroProps {
@@ -21,8 +22,10 @@ export const Hero: React.FC<HeroProps> = ({ onSupportNow, onLearnMore }) => {
       className="relative w-full min-h-[540px] lg:min-h-[620px] flex items-center bg-primary text-surface overflow-hidden"
     >
       <img
-        src={SITE_CONFIG.images.hero}
+        src={resolveAssetUrl(SITE_CONFIG.images.hero)}
         alt="Students reading storybooks together in a rural community learning room"
+        width={1376}
+        height={768}
         className="absolute inset-0 w-full h-full object-cover object-center"
         referrerPolicy="no-referrer"
       />

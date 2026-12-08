@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { SITE_CONFIG } from '../../site.config';
 import { openNextSponsorLink } from '../services/adDonateService';
+import { resolveAssetUrl } from '../utils/navigation';
 import { EditorialContainer } from './EditorialContainer';
 
 interface ProgramsSectionProps {
@@ -66,8 +67,10 @@ export const ProgramsSection: React.FC<ProgramsSectionProps> = ({ onOpenDonate }
             >
               <div className="aspect-[4/3] w-full bg-surface-subtle overflow-hidden">
                 <img
-                  src={prog.image}
+                  src={resolveAssetUrl(prog.image)}
                   alt={prog.alt}
+                  width={prog.width}
+                  height={prog.height}
                   loading="lazy"
                   className="w-full h-full object-cover hover:scale-103 transition-transform duration-500"
                   referrerPolicy="no-referrer"

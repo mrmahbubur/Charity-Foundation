@@ -30,6 +30,7 @@ export interface PageRouteMeta {
   hash: string;
   paths: string[];
   titlePrefix: string;
+  seoTitle: string;
   description: string;
 }
 
@@ -60,6 +61,8 @@ export interface ProgramItem {
   title: string;
   pillar: 'Healthcare' | 'Education' | 'Essential Necessities';
   image: string;
+  width: number;
+  height: number;
   alt: string;
   summary: string;
   scopeNote: string;
@@ -84,6 +87,8 @@ export const SITE_CONFIG = {
     heroFootnote:
       '100% free participation — powered by verified sponsor visits during Phase 1 Online Fund-Collection, never donor cash or cards.',
     logoPath: './logo.png',
+    ogImagePath: './og-image.jpg',
+    siteUrl: 'https://mrmahbubur.github.io/Charity-Foundation',
     copyrightYear: '2026',
     phaseNotice:
       'Phase 1 Online Fund-Collection — building charitable reserves online ahead of launching future physical ground programs.',
@@ -169,8 +174,9 @@ export const SITE_CONFIG = {
       hash: '#home',
       paths: ['', 'index.html', 'home'],
       titlePrefix: 'Poverty Ends With Us',
+      seoTitle: 'Free Online Giving for Healthcare & Education | M R S Charity Foundation',
       description:
-        'Phase 1 Online Fund-Collection portal for M R S Charity Foundation (A Future Project of M R S), building reserves for future aid at $0 cost.',
+        "Support healthcare, education and relief at zero cost to you. Join M R S Charity Foundation's Phase 1 online fund-collection and see how reserves are planned.",
     },
     transparency: {
       id: 'transparency',
@@ -178,6 +184,7 @@ export const SITE_CONFIG = {
       hash: '#/transparency',
       paths: ['transparency'],
       titlePrefix: 'Transparency & Governance',
+      seoTitle: 'Transparency & Governance | M R S Charity Foundation',
       description:
         'Review M R S Charity Foundation Phase 1 Online Fund-Collection governance, 88% planned aid reserve allocation, and overhead-free reporting.',
     },
@@ -187,6 +194,7 @@ export const SITE_CONFIG = {
       hash: '#/donate',
       paths: ['donate'],
       titlePrefix: 'How Free Giving Works',
+      seoTitle: 'How Free Giving Works | M R S Charity Foundation',
       description:
         'Join Phase 1 Online Fund-Collection at $0 personal cost through verified sponsor visits building charitable reserves for future M R S programs.',
     },
@@ -196,6 +204,7 @@ export const SITE_CONFIG = {
       hash: '#/privacy-policy',
       paths: ['privacy-policy', 'privacy'],
       titlePrefix: 'Privacy Policy',
+      seoTitle: 'Privacy Policy | M R S Charity Foundation',
       description:
         'Learn how M R S Charity Foundation protects visitor privacy with zero financial-data collection during Phase 1 Online Fund-Collection.',
     },
@@ -205,6 +214,7 @@ export const SITE_CONFIG = {
       hash: '#/terms',
       paths: ['terms'],
       titlePrefix: 'Terms of Use',
+      seoTitle: 'Terms of Use | M R S Charity Foundation',
       description:
         'Review Terms of Use, sponsor link participation rules, and Phase 1 Online Fund-Collection disclosures for M R S Charity Foundation.',
     },
@@ -214,6 +224,7 @@ export const SITE_CONFIG = {
       hash: '#/404',
       paths: ['404'],
       titlePrefix: 'Page Not Found',
+      seoTitle: 'Page Not Found | M R S Charity Foundation',
       description:
         'Requested page not found on the M R S Charity Foundation Phase 1 Online Fund-Collection portal.',
     },
@@ -420,6 +431,8 @@ export const SITE_CONFIG = {
       title: 'Rural Education & Study Kits',
       pillar: 'Education',
       image: './images/hero-education.jpg',
+      width: 1376,
+      height: 768,
       alt: 'Children reading storybooks together at a rural wooden classroom table',
       summary:
         'Preparing community classroom supplies including exercise notebooks, readers, stationery, and tuition support for young learners.',
@@ -430,6 +443,8 @@ export const SITE_CONFIG = {
       title: 'Primary Healthcare Outreach',
       pillar: 'Healthcare',
       image: './images/community-healthcare.jpg',
+      width: 1000,
+      height: 747,
       alt: 'Healthcare workers conducting a daytime pediatric health checkup outdoors under a canopy',
       summary:
         'Mobilizing funds toward future preventive pediatric checkups, basic essential medicines, maternal nutrition guidance, and referral access.',
@@ -440,6 +455,8 @@ export const SITE_CONFIG = {
       title: 'Food & Essential Relief Packs',
       pillar: 'Essential Necessities',
       image: './images/essential-relief.jpg',
+      width: 1000,
+      height: 747,
       alt: 'Humanitarian relief volunteers distributing bags of grain, rice flour, and vegetables to community families',
       summary:
         'Assembling planned staple packs including grain, rice flour, legumes, and household hygiene essentials for families facing hardship.',
@@ -450,6 +467,8 @@ export const SITE_CONFIG = {
       title: 'Safe Drinking Water Stations',
       pillar: 'Healthcare',
       image: './images/clean-water.jpg',
+      width: 1000,
+      height: 747,
       alt: 'Children collecting clean water from a community village hand pump',
       summary:
         'Reserving sponsor proceeds for community deep-aquifer hand pumps and water filtration setups to protect daily community health.',
@@ -460,6 +479,8 @@ export const SITE_CONFIG = {
       title: 'Vocational Skills & Tailoring Support',
       pillar: 'Essential Necessities',
       image: './images/vocational-livelihood.jpg',
+      width: 1000,
+      height: 747,
       alt: 'Women learning garment tailoring on sewing machines in a bright community workshop',
       summary:
         'Planning practical garment-making workshops and starter toolkits so household caregivers can earn steady, independent income.',
@@ -470,6 +491,8 @@ export const SITE_CONFIG = {
       title: 'Community Volunteer & Emergency Aid',
       pillar: 'Essential Necessities',
       image: './images/community-volunteers.jpg',
+      width: 1000,
+      height: 747,
       alt: 'Community volunteers in vests handing an emergency clean water relief box to a local resident',
       summary:
         'Building a volunteer network prepared to deliver rapid clean water kits and essential nutrition rations when seasonal floods occur.',

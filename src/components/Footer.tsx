@@ -2,6 +2,7 @@ import React from 'react';
 import { Globe, Mail, Clock } from 'lucide-react';
 import { SITE_CONFIG, NavItemConfig } from '../../site.config';
 import { useBackendSync } from '../context/BackendSyncContext';
+import { resolveNavItemHref, resolveAssetUrl } from '../utils/navigation';
 import { EditorialContainer } from './EditorialContainer';
 
 interface FooterProps {
@@ -10,15 +11,24 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ onSelectNavItem }) => {
   const { content } = useBackendSync();
-  const activeLogo =
+  const activeLogo = resolveAssetUrl(
     content.foundationInfo.logo === '/logo.png'
       ? SITE_CONFIG.organization.logoPath
-      : content.foundationInfo.logo || SITE_CONFIG.organization.logoPath;
+      : content.foundationInfo.logo || SITE_CONFIG.organization.logoPath
+  );
   const { organization, registration, contact, socialLinks, footerLinks, legalLinks } =
     SITE_CONFIG;
   const activeSocials = socialLinks.filter(
     (s) => s.url && (s.url.startsWith('http://') || s.url.startsWith('https://'))
   );
+
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, item: NavItemConfig) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    onSelectNavItem(item);
+  };
 
   return (
     <footer id="footer" className="bg-primary text-on-primary-soft border-t border-primary-dark">
@@ -29,6 +39,8 @@ export const Footer: React.FC<FooterProps> = ({ onSelectNavItem }) => {
               <img
                 src={activeLogo}
                 alt={`${organization.name} Logo`}
+                width={44}
+                height={44}
                 className="h-11 w-11 object-contain bg-surface rounded-control p-1 shrink-0"
                 referrerPolicy="no-referrer"
               />
@@ -72,15 +84,15 @@ export const Footer: React.FC<FooterProps> = ({ onSelectNavItem }) => {
             <ul className="space-y-2 text-sm text-on-primary-muted">
               {footerLinks.map((item) => (
                 <li key={`${item.target}-${item.id}`}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectNavItem(item)}
+                  <a
+                    href={resolveNavItemHref(item)}
+                    onClick={(e) => handleLinkClick(e, item)}
                     className={`hover:text-surface transition-colors cursor-pointer ${
                       item.highlight ? 'text-accent-highlight font-medium' : ''
                     }`}
                   >
                     {item.label}
-                  </button>
+                  </a>
                 </li>
               ))}
             </ul>
@@ -120,14 +132,14 @@ export const Footer: React.FC<FooterProps> = ({ onSelectNavItem }) => {
           </div>
           <div className="flex items-center gap-6">
             {legalLinks.map((item) => (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => onSelectNavItem(item)}
+                href={resolveNavItemHref(item)}
+                onClick={(e) => handleLinkClick(e, item)}
                 className="hover:text-surface underline-offset-4 hover:underline cursor-pointer"
               >
                 {item.label}
-              </button>
+              </a>
             ))}
           </div>
         </div>

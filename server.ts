@@ -690,8 +690,33 @@ async function startServer() {
     next();
   });
 
+  const seoOrigin = (SERVER_CONFIG.appOrigin || 'https://mrmahbubur.github.io/Charity-Foundation').replace(/\/+$/, '');
+
   app.get('/robots.txt', (_req, res) => {
-    res.type('text/plain').send('User-agent: *\nDisallow: /api/\n');
+    res
+      .type('text/plain')
+      .send(`User-agent: *\nDisallow: /api/\n\nSitemap: ${seoOrigin}/sitemap.xml\n`);
+  });
+
+  app.get('/sitemap.xml', (_req, res) => {
+    const routes = [
+      { path: '/', changefreq: 'weekly', priority: '1.0' },
+      { path: '/donate/', changefreq: 'weekly', priority: '0.9' },
+      { path: '/transparency/', changefreq: 'weekly', priority: '0.8' },
+      { path: '/privacy-policy/', changefreq: 'monthly', priority: '0.5' },
+      { path: '/terms/', changefreq: 'monthly', priority: '0.5' },
+    ];
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...routes.map(
+        (r) =>
+          `  <url>\n    <loc>${seoOrigin}${r.path}</loc>\n    <lastmod>2026-12-08</lastmod>\n    <changefreq>${r.changefreq}</changefreq>\n    <priority>${r.priority}</priority>\n  </url>`
+      ),
+      '</urlset>',
+      '',
+    ].join('\n');
+    res.type('application/xml').send(xml);
   });
 
   app.use(express.json({ limit: '5mb' }));
@@ -1339,19 +1364,11 @@ async function startServer() {
       ? distPath
       : SERVER_CONFIG.rootDir;
 
-    // Normalize trailing slash on page routes (e.g. /transparency/ -> /transparency)
-    // so relative ./assets/ and ./images/ paths resolve cleanly on Render.
-    app.use((req, res, next) => {
-      if (
-        (req.method === 'GET' || req.method === 'HEAD') &&
-        req.path.length > 1 &&
-        req.path.endsWith('/') &&
-        !req.path.startsWith('/api/')
-      ) {
-        const query = req.url.slice(req.path.length);
-        return res.redirect(301, req.path.slice(0, -1) + query);
-      }
-      next();
+    app.get(['/privacy', '/privacy/'], (_req, res) => {
+      res.redirect(301, '/privacy-policy/');
+    });
+    app.get(['/home', '/home/'], (_req, res) => {
+      res.redirect(301, '/');
     });
 
     app.use(express.static(staticProdDir));
@@ -1361,8 +1378,20 @@ async function startServer() {
       res.status(404).end();
     });
 
-    app.use((_req, res) => {
+    // Private client-only owner vault route
+    app.get(['/mrs-vault', '/mrs-vault/'], (_req, res) => {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
       res.sendFile(path.resolve(staticProdDir, 'index.html'));
+    });
+
+    // Return real HTTP 404 with noindex on unknown routes
+    app.use((_req, res) => {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      const notFoundHtml = path.resolve(staticProdDir, '404.html');
+      if (fs.existsSync(notFoundHtml)) {
+        return res.status(404).sendFile(notFoundHtml);
+      }
+      return res.status(404).sendFile(path.resolve(staticProdDir, 'index.html'));
     });
 
     httpServer.listen(PORT, '0.0.0.0', () => {

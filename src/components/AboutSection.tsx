@@ -1,5 +1,6 @@
 import React from 'react';
 import { SITE_CONFIG } from '../../site.config';
+import { resolveAssetUrl } from '../utils/navigation';
 import { EditorialContainer } from './EditorialContainer';
 
 export const AboutSection: React.FC = () => {
@@ -12,8 +13,10 @@ export const AboutSection: React.FC = () => {
           <div className="lg:col-span-6 flex flex-col">
             <div className="relative flex-1 min-h-[320px] lg:min-h-[460px] rounded-card overflow-hidden bg-surface-subtle border border-border">
               <img
-                src={SITE_CONFIG.images.about}
+                src={resolveAssetUrl(SITE_CONFIG.images.about)}
                 alt="Students holding storybooks outdoors at a rural community learning hub"
+                width={1000}
+                height={558}
                 loading="lazy"
                 className="w-full h-full object-cover"
                 referrerPolicy="no-referrer"

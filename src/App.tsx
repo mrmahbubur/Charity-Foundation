@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { SITE_CONFIG, ConfigPageKey, NavItemConfig } from '../site.config';
+import {
+  getNormalizedPathSegments,
+  getAppBasePathname,
+  resolvePageHref,
+  resolveAssetUrl,
+} from './utils/navigation';
 import { BackendSyncProvider, useBackendSync } from './context/BackendSyncContext';
 import { Navbar, AppPageRoute } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -49,13 +55,6 @@ const HOME_SECTION_ANCHORS = new Set<string>([
   ...SITE_CONFIG.sectionAnchors,
 ]);
 
-const KNOWN_ROUTE_SEGMENTS = new Set<string>([
-  ...Object.values(SITE_CONFIG.pageRoutes)
-    .flatMap((route) => route.paths)
-    .filter(Boolean),
-  'mrs-vault',
-]);
-
 interface ResolvedLocation {
   page: AppPageRoute;
   sectionId: string | null;
@@ -66,31 +65,6 @@ function isPrivateVaultRoute(): boolean {
   const p = window.location.pathname.replace(/\/+$/, '') || '/';
   const h = window.location.hash;
   return p === '/mrs-vault' || p.endsWith('/mrs-vault') || h === '#mrs-vault' || h === '#/mrs-vault';
-}
-
-function getNormalizedPathSegments(): string[] {
-  if (typeof window === 'undefined') return [];
-  const rawSegments = window.location.pathname.split('/').filter(Boolean);
-  if (window.location.hostname.endsWith('github.io') && rawSegments.length > 0) {
-    const first = rawSegments[0];
-    if (!KNOWN_ROUTE_SEGMENTS.has(first)) {
-      return rawSegments.slice(1);
-    }
-  }
-  return rawSegments;
-}
-
-function getAppBasePathname(): string {
-  if (typeof window === 'undefined') return '/';
-  const rawSegments = window.location.pathname.split('/').filter(Boolean);
-  if (
-    window.location.hostname.endsWith('github.io') &&
-    rawSegments.length > 0 &&
-    !KNOWN_ROUTE_SEGMENTS.has(rawSegments[0])
-  ) {
-    return `/${rawSegments[0]}/`;
-  }
-  return '/';
 }
 
 function findPageByPathSegments(joined: string): AppPageRoute | null {
@@ -188,7 +162,6 @@ function resolveCanonicalUrl(
   page: AppPageRoute,
   basePath: string,
   origin: string,
-  pathname: string,
   isVaultRoute: boolean
 ): string | null {
   if (isVaultRoute || page === 'not-found') {
@@ -204,12 +177,7 @@ function resolveCanonicalUrl(
   }
 
   const cleanBase = normalizedBase.replace(/\/$/, '');
-  const cleanPathname = pathname.replace(/\/+$/, '');
-  if (cleanPathname && cleanPathname !== cleanBase && routeMeta.paths.some((p) => cleanPathname.endsWith(`/${p}`))) {
-    return `${origin}${cleanBase}/${primarySlug}`;
-  }
-
-  return `${origin}${cleanBase}/${primarySlug}`;
+  return `${origin}${cleanBase}/${primarySlug}/`;
 }
 
 function upsertMetaTag(attr: 'name' | 'property', key: string, value: string) {
@@ -264,9 +232,11 @@ function MainApp() {
     const routeMeta = SITE_CONFIG.pageRoutes[currentPage] || SITE_CONFIG.pageRoutes.home;
     const nextTitle = isVaultRoute
       ? `Owner Vault | ${baseName}`
-      : currentPage === 'home'
-        ? `${baseName} – ${routeMeta.titlePrefix}`
-        : `${routeMeta.titlePrefix} | ${baseName}`;
+      : baseName === SITE_CONFIG.organization.name
+        ? routeMeta.seoTitle
+        : currentPage === 'home'
+          ? `${baseName} – ${routeMeta.titlePrefix}`
+          : `${routeMeta.titlePrefix} | ${baseName}`;
 
     const nextDescription = isVaultRoute
       ? `${baseName} administrative configuration workspace.`
@@ -278,7 +248,6 @@ function MainApp() {
       currentPage,
       basePath,
       origin,
-      window.location.pathname,
       isVaultRoute
     );
     const existingCanonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -297,9 +266,13 @@ function MainApp() {
       content.foundationInfo?.logo && content.foundationInfo.logo !== '/logo.png'
         ? content.foundationInfo.logo
         : SITE_CONFIG.organization.logoPath;
-    const resolvedLogoUrl = new URL(rawLogoPath, window.location.href).href;
+    const resolvedLogoUrl = new URL(resolveAssetUrl(rawLogoPath), origin).href;
+    const resolvedOgImageUrl = new URL(
+      resolveAssetUrl(SITE_CONFIG.organization.ogImagePath),
+      origin
+    ).href;
     const ogUrlValue = canonicalHref || `${origin}${window.location.pathname}`;
-    const imageAlt = `${baseName} Official Emblem`;
+    const imageAlt = `${baseName} — ${SITE_CONFIG.organization.tagline}`;
 
     upsertMetaTag(
       'name',
@@ -313,23 +286,74 @@ function MainApp() {
     upsertMetaTag('property', 'og:url', ogUrlValue);
     upsertMetaTag('property', 'og:title', nextTitle);
     upsertMetaTag('property', 'og:description', nextDescription);
-    upsertMetaTag('property', 'og:image', resolvedLogoUrl);
+    upsertMetaTag('property', 'og:image', resolvedOgImageUrl);
+    upsertMetaTag('property', 'og:image:width', '1200');
+    upsertMetaTag('property', 'og:image:height', '630');
     upsertMetaTag('property', 'og:image:alt', imageAlt);
     upsertMetaTag('name', 'twitter:card', 'summary_large_image');
     upsertMetaTag('name', 'twitter:title', nextTitle);
     upsertMetaTag('name', 'twitter:description', nextDescription);
-    upsertMetaTag('name', 'twitter:image', resolvedLogoUrl);
+    upsertMetaTag('name', 'twitter:image', resolvedOgImageUrl);
     upsertMetaTag('name', 'twitter:image:alt', imageAlt);
 
     const schemaScript = document.getElementById('org-schema');
     if (schemaScript && schemaScript.textContent) {
       try {
         const parsed = JSON.parse(schemaScript.textContent);
-        parsed.name = baseName;
-        parsed.url = `${origin}${basePath}`;
-        parsed.logo = resolvedLogoUrl;
-        parsed.description =
+        const homeUrl = `${origin}${basePath}`;
+        const activeSocialUrls = SITE_CONFIG.socialLinks
+          .map((s) => s.url)
+          .filter((url) => url && (url.startsWith('https://') || url.startsWith('http://')));
+        const missionText =
           content.foundationInfo?.mission || SITE_CONFIG.organization.heroMission;
+
+        if (Array.isArray(parsed['@graph'])) {
+          const updatedGraph = parsed['@graph']
+            .filter((node: Record<string, unknown>) => node['@type'] !== 'BreadcrumbList')
+            .map((node: Record<string, unknown>) => {
+              if (node['@type'] === 'NGO') {
+                const ngoNode: Record<string, unknown> = {
+                  ...node,
+                  name: baseName,
+                  url: homeUrl,
+                  logo: resolvedLogoUrl,
+                  image: resolvedOgImageUrl,
+                  description: missionText,
+                };
+                if (activeSocialUrls.length > 0) {
+                  ngoNode.sameAs = activeSocialUrls;
+                } else {
+                  delete ngoNode.sameAs;
+                }
+                return ngoNode;
+              }
+              if (node['@type'] === 'WebSite') {
+                return {
+                  ...node,
+                  name: baseName,
+                  url: homeUrl,
+                  description: SITE_CONFIG.pageRoutes.home.description,
+                };
+              }
+              return node;
+            });
+
+          if (currentPage !== 'home' && currentPage !== 'not-found' && !isVaultRoute && canonicalHref) {
+            updatedGraph.push({
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: homeUrl },
+                { '@type': 'ListItem', position: 2, name: routeMeta.label, item: canonicalHref },
+              ],
+            });
+          }
+          parsed['@graph'] = updatedGraph;
+        } else {
+          parsed.name = baseName;
+          parsed.url = homeUrl;
+          parsed.logo = resolvedLogoUrl;
+          parsed.description = missionText;
+        }
         schemaScript.textContent = JSON.stringify(parsed);
       } catch {
         // ignore JSON-LD parse error
@@ -436,8 +460,8 @@ function MainApp() {
   };
 
   const navigateToPage = (page: AppPageRoute, sectionId?: string) => {
+    const nextUrl = resolvePageHref(page, sectionId);
     const routeHash = SITE_CONFIG.pageRoutes[page]?.hash || SITE_CONFIG.pageRoutes.home.hash;
-    const nextUrl = `${getAppBasePathname()}${routeHash}${sectionId ? `#${sectionId}` : ''}`;
 
     try {
       window.history.pushState({}, '', nextUrl);

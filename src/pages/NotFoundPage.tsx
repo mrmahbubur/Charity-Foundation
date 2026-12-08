@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { SITE_CONFIG } from '../../site.config';
+import { resolveAssetUrl } from '../utils/navigation';
 import { EditorialContainer } from '../components/EditorialContainer';
 
 interface NotFoundPageProps {
@@ -13,8 +14,10 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({ onBackHome }) => {
       <EditorialContainer size="prose" className="flex justify-center">
         <div className="max-w-md w-full editorial-card p-8 text-center space-y-5">
           <img
-            src={SITE_CONFIG.organization.logoPath}
+            src={resolveAssetUrl(SITE_CONFIG.organization.logoPath)}
             alt={`${SITE_CONFIG.organization.name} Logo`}
+            width={56}
+            height={56}
             className="h-14 w-14 object-contain mx-auto"
             referrerPolicy="no-referrer"
           />

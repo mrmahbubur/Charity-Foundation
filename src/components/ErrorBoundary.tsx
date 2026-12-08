@@ -1,5 +1,6 @@
 import React from 'react';
 import { SITE_CONFIG } from '../../site.config';
+import { resolveAssetUrl } from '../utils/navigation';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -24,8 +25,10 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
         >
           <div className="max-w-md editorial-card p-8 space-y-4">
             <img
-              src={SITE_CONFIG.organization.logoPath}
+              src={resolveAssetUrl(SITE_CONFIG.organization.logoPath)}
               alt={`${SITE_CONFIG.organization.name} Logo`}
+              width={48}
+              height={48}
               className="h-12 w-12 object-contain mx-auto"
             />
             <h1 className="font-serif text-xl font-bold text-heading">

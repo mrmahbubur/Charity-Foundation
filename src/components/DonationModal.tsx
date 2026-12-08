@@ -8,6 +8,7 @@ import {
   getSponsorLinks,
 } from '../services/adDonateService';
 import { useSiteLogo } from '../services/logoService';
+import { resolveAssetUrl } from '../utils/navigation';
 
 interface DonationModalProps {
   isOpen: boolean;
@@ -40,10 +41,11 @@ export const DonationModal: React.FC<DonationModalProps> = ({
 
   const sponsorLinks = getSponsorLinks();
   const nextLinkInfo = getNextDonateLink();
-  const activeLogo =
+  const activeLogo = resolveAssetUrl(
     logo === '/logo.png'
       ? SITE_CONFIG.organization.logoPath
-      : logo || SITE_CONFIG.organization.logoPath;
+      : logo || SITE_CONFIG.organization.logoPath
+  );
 
   const handleFreeDonateClick = () => {
     const result = openNextSponsorLink('support-modal');
@@ -77,6 +79,8 @@ export const DonationModal: React.FC<DonationModalProps> = ({
             <img
               src={activeLogo}
               alt={`${SITE_CONFIG.organization.name} Logo`}
+              width={48}
+              height={48}
               className="h-12 w-12 object-contain mx-auto"
               referrerPolicy="no-referrer"
             />

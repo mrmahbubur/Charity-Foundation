@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Menu, X, Heart, ArrowRight } from 'lucide-react';
 import { SITE_CONFIG, ConfigPageKey, NavItemConfig } from '../../site.config';
 import { useBackendSync } from '../context/BackendSyncContext';
+import { resolveNavItemHref, resolveAssetUrl } from '../utils/navigation';
 import { EditorialContainer } from './EditorialContainer';
 
 export type AppPageRoute = ConfigPageKey;
@@ -34,10 +35,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   const homeNav = navLinks[0] || { id: 'home', label: 'Home', target: 'section' as const };
   const mobileFeaturedActions = SITE_CONFIG.mobileFeaturedActions || [];
 
-  const activeLogo =
+  const activeLogo = resolveAssetUrl(
     content.foundationInfo.logo === '/logo.png'
       ? SITE_CONFIG.organization.logoPath
-      : content.foundationInfo.logo || SITE_CONFIG.organization.logoPath;
+      : content.foundationInfo.logo || SITE_CONFIG.organization.logoPath
+  );
   const orgName = content.foundationInfo.name || SITE_CONFIG.organization.name;
 
   const isNavItemActive = (item: NavItemConfig) => {
@@ -49,39 +51,45 @@ export const Navbar: React.FC<NavbarProps> = ({
     );
   };
 
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, item: NavItemConfig) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      setMobileMenuOpen(false);
+      return;
+    }
+    e.preventDefault();
+    setMobileMenuOpen(false);
+    onSelectNavItem(item);
+  };
+
   return (
     <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-border">
       <EditorialContainer className="h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4 lg:gap-8">
-        <button
-          type="button"
-          onClick={() => {
-            setMobileMenuOpen(false);
-            onSelectNavItem(homeNav);
-          }}
+        <a
+          href={resolveNavItemHref(homeNav)}
+          onClick={(e) => handleLinkClick(e, homeNav)}
           className="flex items-center gap-2.5 sm:gap-3 text-left min-w-0 shrink cursor-pointer group"
         >
           <img
             src={activeLogo}
             alt={`${orgName} Logo`}
+            width={44}
+            height={44}
             className="h-9 w-9 sm:h-11 sm:w-11 object-contain select-none shrink-0"
             referrerPolicy="no-referrer"
           />
           <span className="font-serif text-sm sm:text-lg font-bold text-primary tracking-tight truncate">
             {orgName}
           </span>
-        </button>
+        </a>
 
         <nav aria-label="Main Navigation" className="hidden lg:flex items-center gap-6 xl:gap-7">
           {navLinks.map((item) => {
             const isActive = isNavItemActive(item);
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onSelectNavItem(item);
-                }}
+                href={resolveNavItemHref(item)}
+                onClick={(e) => handleLinkClick(e, item)}
                 className={`text-sm font-medium whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors cursor-pointer ${
                   isActive
                     ? 'border-primary text-primary font-semibold'
@@ -89,7 +97,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }`}
               >
                 {item.label}
-              </button>
+              </a>
             );
           })}
         </nav>
@@ -134,21 +142,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               {navLinks.map((item) => {
                 const isActive = isNavItemActive(item);
                 return (
-                  <button
+                  <a
                     key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onSelectNavItem(item);
-                    }}
-                    className={`w-full text-left px-3.5 py-2.5 rounded-control text-sm font-medium transition-colors cursor-pointer ${
+                    href={resolveNavItemHref(item)}
+                    onClick={(e) => handleLinkClick(e, item)}
+                    className={`block w-full text-left px-3.5 py-2.5 rounded-control text-sm font-medium transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-primary/10 text-primary font-semibold'
                         : 'text-ink hover:bg-surface-subtle'
                     }`}
                   >
                     {item.label}
-                  </button>
+                  </a>
                 );
               })}
             </nav>
@@ -171,13 +176,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {mobileFeaturedActions.map((action) => {
                     const isActionActive = isNavItemActive(action);
                     return (
-                      <button
+                      <a
                         key={action.id}
-                        type="button"
-                        onClick={() => {
-                          setMobileMenuOpen(false);
-                          onSelectNavItem(action);
-                        }}
+                        href={resolveNavItemHref(action)}
+                        onClick={(e) => handleLinkClick(e, action)}
                         className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-control text-xs font-semibold border transition-colors cursor-pointer ${
                           isActionActive
                             ? 'bg-primary/10 text-primary border-primary/40'
@@ -186,7 +188,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <span>{action.label}</span>
                         <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                      </button>
+                      </a>
                     );
                   })}
                 </div>
