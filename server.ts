@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -649,6 +650,16 @@ async function startServer() {
     })
   );
 
+  // Compress HTTP responses (skip real-time SSE stream so events flush immediately)
+  app.use(
+    compression({
+      filter: (req, res) => {
+        if (req.path === '/api/stream') return false;
+        return compression.filter(req, res);
+      },
+    })
+  );
+
   // Additional hardening headers & API cache/indexing isolation
   app.use((req, res, next) => {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
@@ -761,7 +772,9 @@ async function startServer() {
     res.sendFile(filePath);
   });
 
-  app.use(express.static(publicDir));
+  if (!SERVER_CONFIG.isProduction) {
+    app.use(express.static(publicDir));
+  }
 
   // --- VAULT AUTHENTICATION ROUTES ---
 
@@ -1371,7 +1384,20 @@ async function startServer() {
       res.redirect(301, '/');
     });
 
-    app.use(express.static(staticProdDir));
+    app.use(
+      express.static(staticProdDir, {
+        setHeaders: (res, filePath) => {
+          const normalizedPath = filePath.replace(/\\/g, '/');
+          if (normalizedPath.includes('/assets/')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(?:webp|jpe?g|png|ico|svg)$/i.test(normalizedPath)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+          } else if (/\.html$/i.test(normalizedPath)) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
 
     // Never serve index.html for missing static asset files (Express 5 compatible)
     app.use('/assets', (_req, res) => {

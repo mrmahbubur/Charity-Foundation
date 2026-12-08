@@ -75,6 +75,8 @@ function buildRouteHtml(baseHtml: string, route: StaticRouteSpec): string {
   const escapedDesc = escapeHtml(route.description);
 
   let html = baseHtml
+    // Strip home-only hero image preload from inner route HTML
+    .replace(/<link[\s\S]*?rel="preload"[\s\S]*?hero-education\.webp"[\s\S]*?\/>\s*/i, '')
     // Rewrite nested relative assets/icons emitted by Vite (e.g. ./assets/*, ./logo.png)
     .replace(/(src|href)="\.\//g, '$1="../');
 
@@ -170,7 +172,10 @@ function build404Html(baseHtml: string): string {
   const escapedTitle = escapeHtml(meta404.seoTitle);
   const escapedDesc = escapeHtml(meta404.description);
 
-  let html = baseHtml;
+  let html = baseHtml.replace(
+    /<link[\s\S]*?rel="preload"[\s\S]*?hero-education\.webp"[\s\S]*?\/>\s*/i,
+    ''
+  );
   html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapedTitle}</title>`);
   html = html.replace(
     /<meta\s+name="description"[\s\S]*?\/>/i,
@@ -273,6 +278,15 @@ export default defineConfig(() => {
       sourcemap: false,
       rollupOptions: {
         output: {
+          manualChunks(id) {
+            if (
+              id.includes('node_modules/react/') ||
+              id.includes('node_modules/react-dom/') ||
+              id.includes('node_modules/scheduler/')
+            ) {
+              return 'react-vendor';
+            }
+          },
           assetFileNames: 'assets/[hash][extname]',
           chunkFileNames: 'assets/[hash].js',
           entryFileNames: 'assets/[hash].js',

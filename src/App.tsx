@@ -19,12 +19,6 @@ import { GetInvolvedSection } from './components/GetInvolvedSection';
 import { FaqSection } from './components/FaqSection';
 import { ContactSection } from './components/ContactSection';
 import { Footer } from './components/Footer';
-import { DonationModal } from './components/DonationModal';
-import { LiveSupporterWidget } from './components/LiveSupporterWidget';
-import { TransparencyPage } from './pages/TransparencyPage';
-import { DonatePage } from './pages/DonatePage';
-import { LegalPage } from './pages/LegalPages';
-import { NotFoundPage } from './pages/NotFoundPage';
 
 declare global {
   interface Window {
@@ -34,9 +28,27 @@ declare global {
 
 const GA_MEASUREMENT_ID = 'G-MHD3ZBFGMP';
 
-// Code-split private owner console so public visitors never download its bundle
+// Code-split owner console, secondary pages, modal, and delayed nudge to shrink initial JS payload
 const LazyVaultConsole = React.lazy(() =>
   import('./components/BrainControlConsole').then((m) => ({ default: m.BrainControlConsole }))
+);
+const LazyTransparencyPage = React.lazy(() =>
+  import('./pages/TransparencyPage').then((m) => ({ default: m.TransparencyPage }))
+);
+const LazyDonatePage = React.lazy(() =>
+  import('./pages/DonatePage').then((m) => ({ default: m.DonatePage }))
+);
+const LazyLegalPage = React.lazy(() =>
+  import('./pages/LegalPages').then((m) => ({ default: m.LegalPage }))
+);
+const LazyNotFoundPage = React.lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
+const LazyDonationModal = React.lazy(() =>
+  import('./components/DonationModal').then((m) => ({ default: m.DonationModal }))
+);
+const LazyLiveSupporterWidget = React.lazy(() =>
+  import('./components/LiveSupporterWidget').then((m) => ({ default: m.LiveSupporterWidget }))
 );
 
 function getSectionTargetId(item: NavItemConfig): string {
@@ -517,21 +529,31 @@ function MainApp() {
 
       <main id="main-content" className="flex-1 animate-fadeIn">
         {currentPage === 'transparency' ? (
-          <TransparencyPage
-            onBackHome={() => navigateToSection('home')}
-            onOpenDonatePage={() => navigateToPage('donate')}
-          />
+          <Suspense fallback={<div className="min-h-[60vh] bg-canvas" aria-busy="true" />}>
+            <LazyTransparencyPage
+              onBackHome={() => navigateToSection('home')}
+              onOpenDonatePage={() => navigateToPage('donate')}
+            />
+          </Suspense>
         ) : currentPage === 'donate' ? (
-          <DonatePage
-            onBackHome={() => navigateToSection('home')}
-            onOpenTransparencyPage={() => navigateToPage('transparency')}
-          />
+          <Suspense fallback={<div className="min-h-[60vh] bg-canvas" aria-busy="true" />}>
+            <LazyDonatePage
+              onBackHome={() => navigateToSection('home')}
+              onOpenTransparencyPage={() => navigateToPage('transparency')}
+            />
+          </Suspense>
         ) : currentPage === 'privacy' ? (
-          <LegalPage type="privacy" onBackHome={() => navigateToSection('home')} />
+          <Suspense fallback={<div className="min-h-[60vh] bg-canvas" aria-busy="true" />}>
+            <LazyLegalPage type="privacy" onBackHome={() => navigateToSection('home')} />
+          </Suspense>
         ) : currentPage === 'terms' ? (
-          <LegalPage type="terms" onBackHome={() => navigateToSection('home')} />
+          <Suspense fallback={<div className="min-h-[60vh] bg-canvas" aria-busy="true" />}>
+            <LazyLegalPage type="terms" onBackHome={() => navigateToSection('home')} />
+          </Suspense>
         ) : currentPage === 'not-found' ? (
-          <NotFoundPage onBackHome={() => navigateToSection('home')} />
+          <Suspense fallback={<div className="min-h-[60vh] bg-canvas" aria-busy="true" />}>
+            <LazyNotFoundPage onBackHome={() => navigateToSection('home')} />
+          </Suspense>
         ) : (
           <>
             <Hero
@@ -561,14 +583,20 @@ function MainApp() {
 
       <Footer onSelectNavItem={handleNavItemSelect} />
 
-      <DonationModal
-        isOpen={isDonateModalOpen}
-        onClose={() => setIsDonateModalOpen(false)}
-        defaultCause={donateCause}
-        onOpenDonatePage={() => navigateToPage('donate')}
-      />
+      {isDonateModalOpen && (
+        <Suspense fallback={null}>
+          <LazyDonationModal
+            isOpen={isDonateModalOpen}
+            onClose={() => setIsDonateModalOpen(false)}
+            defaultCause={donateCause}
+            onOpenDonatePage={() => navigateToPage('donate')}
+          />
+        </Suspense>
+      )}
 
-      <LiveSupporterWidget />
+      <Suspense fallback={null}>
+        <LazyLiveSupporterWidget />
+      </Suspense>
     </div>
   );
 }

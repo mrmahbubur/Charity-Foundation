@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { SITE_CONFIG } from '../../site.config';
 import { openNextSponsorLink } from '../services/adDonateService';
-import { resolveAssetUrl } from '../utils/navigation';
+import { resolveAssetUrl, resolveWebpUrl } from '../utils/navigation';
 import { EditorialContainer } from './EditorialContainer';
 
 interface ProgramsSectionProps {
@@ -66,15 +66,21 @@ export const ProgramsSection: React.FC<ProgramsSectionProps> = ({ onOpenDonate }
               className="bg-canvas rounded-card border border-border overflow-hidden shadow-card hover:border-primary/40 transition-colors flex flex-col"
             >
               <div className="aspect-[4/3] w-full bg-surface-subtle overflow-hidden">
-                <img
-                  src={resolveAssetUrl(prog.image)}
-                  alt={prog.alt}
-                  width={prog.width}
-                  height={prog.height}
-                  loading="lazy"
-                  className="w-full h-full object-cover hover:scale-103 transition-transform duration-500"
-                  referrerPolicy="no-referrer"
-                />
+                <picture className="block w-full h-full">
+                  {resolveWebpUrl(prog.image) && (
+                    <source srcSet={resolveWebpUrl(prog.image)!} type="image/webp" />
+                  )}
+                  <img
+                    src={resolveAssetUrl(prog.image)}
+                    alt={prog.alt}
+                    width={prog.width}
+                    height={prog.height}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover hover:scale-103 transition-transform duration-500"
+                    referrerPolicy="no-referrer"
+                  />
+                </picture>
               </div>
 
               <div className="p-6 flex-1 flex flex-col justify-between space-y-5">

@@ -70,3 +70,16 @@ export function resolveAssetUrl(pathValue: string): string {
   const cleaned = pathValue.replace(/^\.?\//, '');
   return `${basePath}${cleaned}`;
 }
+
+export function resolveWebpUrl(pathValue: string): string | null {
+  if (!pathValue || !/\.jpe?g$/i.test(pathValue)) return null;
+  if (
+    pathValue.startsWith('http://') ||
+    pathValue.startsWith('https://') ||
+    pathValue.startsWith('data:') ||
+    pathValue.startsWith('blob:')
+  ) {
+    return null;
+  }
+  return resolveAssetUrl(pathValue.replace(/\.jpe?g$/i, '.webp'));
+}

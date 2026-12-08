@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowRight, Heart } from 'lucide-react';
 import { SITE_CONFIG } from '../../site.config';
 import { useBackendSync } from '../context/BackendSyncContext';
-import { resolveAssetUrl } from '../utils/navigation';
+import { resolveAssetUrl, resolveWebpUrl } from '../utils/navigation';
 import { EditorialContainer } from './EditorialContainer';
 
 interface HeroProps {
@@ -21,14 +21,21 @@ export const Hero: React.FC<HeroProps> = ({ onSupportNow, onLearnMore }) => {
       id="home"
       className="relative w-full min-h-[540px] lg:min-h-[620px] flex items-center bg-primary text-surface overflow-hidden"
     >
-      <img
-        src={resolveAssetUrl(SITE_CONFIG.images.hero)}
-        alt="Smiling students reading illustrated storybooks together around a wooden table in a sunlit rural learning room"
-        width={1376}
-        height={768}
-        className="absolute inset-0 w-full h-full object-cover object-center"
-        referrerPolicy="no-referrer"
-      />
+      <picture>
+        {resolveWebpUrl(SITE_CONFIG.images.hero) && (
+          <source srcSet={resolveWebpUrl(SITE_CONFIG.images.hero)!} type="image/webp" />
+        )}
+        <img
+          src={resolveAssetUrl(SITE_CONFIG.images.hero)}
+          alt="Smiling students reading illustrated storybooks together around a wooden table in a sunlit rural learning room"
+          width={1280}
+          height={714}
+          fetchPriority="high"
+          decoding="async"
+          className="absolute inset-0 w-full h-full object-cover object-center"
+          referrerPolicy="no-referrer"
+        />
+      </picture>
 
       <div
         className="absolute inset-0 bg-gradient-to-r from-primary-deep/90 via-primary-dark/75 to-primary-dark/45"

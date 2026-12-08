@@ -1,6 +1,6 @@
 import React from 'react';
 import { SITE_CONFIG } from '../../site.config';
-import { resolveAssetUrl } from '../utils/navigation';
+import { resolveAssetUrl, resolveWebpUrl } from '../utils/navigation';
 import { EditorialContainer } from './EditorialContainer';
 
 export const AboutSection: React.FC = () => {
@@ -12,15 +12,21 @@ export const AboutSection: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
           <div className="lg:col-span-6 flex flex-col">
             <div className="relative flex-1 min-h-[320px] lg:min-h-[460px] rounded-card overflow-hidden bg-surface-subtle border border-border">
-              <img
-                src={resolveAssetUrl(SITE_CONFIG.images.about)}
-                alt="Students holding storybooks outdoors at a rural community learning hub"
-                width={1000}
-                height={558}
-                loading="lazy"
-                className="w-full h-full object-cover"
-                referrerPolicy="no-referrer"
-              />
+              <picture className="block w-full h-full">
+                {resolveWebpUrl(SITE_CONFIG.images.about) && (
+                  <source srcSet={resolveWebpUrl(SITE_CONFIG.images.about)!} type="image/webp" />
+                )}
+                <img
+                  src={resolveAssetUrl(SITE_CONFIG.images.about)}
+                  alt="Students holding storybooks outdoors at a rural community learning hub"
+                  width={900}
+                  height={502}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              </picture>
             </div>
             <p className="text-xs text-ink-subtle mt-3 italic">
               Education, primary healthcare, and essential relief guide our roadmap as online reserves grow ahead of physical field launch.
